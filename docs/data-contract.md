@@ -166,7 +166,7 @@ For offline incremental imports, keep source photos grouped by source audit ID
 and resolve each photo to the database-generated audit/attachment UUIDs using
 its stable source key before upload. The required local staging layout,
 Storage object path, and reconciliation steps are documented in
-[docs/audit-data-import.md](./audit-data-import.md).
+[docs/audit-data-update-runbook.md](./audit-data-update-runbook.md).
 
 **Deployment boundary:** Cloudflare Pages builds only the allowlisted runtime
 assets using `npm run build`. Source JSON, audit evidence photos, SQL seeds and

@@ -5,10 +5,16 @@ from pathlib import Path
 
 import openpyxl
 
-from convert_audit_update_workbook import HEADERS, convert_records
+from convert_audit_update_workbook import HEADERS, convert_records, timestamp_text
 
 
 class ConvertAuditUpdateWorkbookTests(unittest.TestCase):
+    def test_converts_slash_date_timestamp(self):
+        self.assertEqual(
+            timestamp_text("12/23/2026"),
+            "2026-12-23 00:00:00",
+        )
+
     def test_converts_valid_rows_and_normalizes_numeric_text(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             workbook_path = Path(temporary_directory) / "Audit - update.xlsx"
@@ -56,6 +62,35 @@ class ConvertAuditUpdateWorkbookTests(unittest.TestCase):
             self.assertIsNone(records[0]["k"]["effT"])
             self.assertIsNone(records[0]["k"]["effA"])
             self.assertEqual(records[0]["k"]["qT"], 98)
+
+    def test_converts_decimal_comma_and_filters_audit_types(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            workbook_path = Path(temporary_directory) / "Audit - update.xlsx"
+            workbook = openpyxl.Workbook()
+            sheet = workbook.active
+            sheet.title = "Audits"
+            sheet.append(list(HEADERS))
+            values = ["self-audit", "2026-12-30 08:38:00", "2026-12-30"]
+            values += ["NYG1 Line 01", "Self", "Auditor", "Leader", ""]
+            values += ["73,1", 70, 98, 97, 95, 81]
+            values += [13, 8, 9, 8, 6, 8, 2, 4, 58, 94.1, 80.4, "Good"]
+            values += [",".join("1" for _ in range(73))]
+            values += [json.dumps({"1": "note"}), json.dumps({"1": ["url"]})]
+            values += ["V2", "", None, 14, 15]
+            sheet.append(values)
+            master_values = list(values)
+            master_values[0] = "master-audit"
+            master_values[4] = "Master"
+            sheet.append(master_values)
+            workbook.save(workbook_path)
+
+            records = convert_records(
+                workbook_path,
+                audit_types={"Self"},
+            )
+
+            self.assertEqual([record["id"] for record in records], ["self-audit"])
+            self.assertEqual(records[0]["k"]["effT"], 73.1)
 
     def test_source_id_filter_skips_unselected_rows(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

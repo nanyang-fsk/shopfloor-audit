@@ -98,18 +98,17 @@ def build_upload_folders(
         if not isinstance(source_key, str) or source_key in manifest_by_key:
             raise ValueError("WebP manifest has a missing or duplicate source_key")
         manifest_by_key[source_key] = row
-    if set(mapping) != set(manifest_by_key):
-        missing_mapping = len(set(manifest_by_key) - set(mapping))
-        missing_photos = len(set(mapping) - set(manifest_by_key))
+    missing_photos = len(set(mapping) - set(manifest_by_key))
+    if missing_photos:
         raise ValueError(
-            "Supabase mapping and WebP manifest differ "
-            f"(missing mapping: {missing_mapping}, missing photos: {missing_photos})"
+            "Supabase mapping contains source keys missing from the WebP manifest "
+            f"(missing photos: {missing_photos})"
         )
 
     planned_files = []
     seen_paths = set()
-    for source_key, metadata in manifest_by_key.items():
-        row = mapping[source_key]
+    for source_key, row in mapping.items():
+        metadata = manifest_by_key[source_key]
         source_id = metadata.get("source_id")
         if row.get("source_id") != source_id:
             raise ValueError(f"Source audit ID mismatch for {source_key}")

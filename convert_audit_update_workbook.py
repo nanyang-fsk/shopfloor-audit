@@ -92,8 +92,11 @@ def timestamp_text(value: Any) -> str:
         raise ValueError("Audit timestamp is missing")
     try:
         parsed = datetime.strptime(raw, "%Y-%m-%d %H:%M:%S")
-    except ValueError as error:
-        raise ValueError(f"Invalid audit timestamp: {raw!r}") from error
+    except ValueError:
+        try:
+            parsed = datetime.strptime(raw, "%m/%d/%Y")
+        except ValueError as error:
+            raise ValueError(f"Invalid audit timestamp: {raw!r}") from error
     return parsed.strftime("%Y-%m-%d %H:%M:%S")
 
 
@@ -133,7 +136,7 @@ def number(value: Any, label: str, allow_missing: bool = False) -> int | float |
         raise ValueError(f"{label} is boolean")
     if isinstance(value, (int, float)):
         return value
-    raw = text(value).replace(" ", "")
+    raw = text(value).replace(" ", "").replace(",", ".")
     if not raw:
         if allow_missing:
             return None
@@ -148,7 +151,9 @@ def number(value: Any, label: str, allow_missing: bool = False) -> int | float |
 
 
 def convert_records(
-    workbook_path: Path, source_ids: set[str] | None = None
+    workbook_path: Path,
+    source_ids: set[str] | None = None,
+    audit_types: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     try:
         import openpyxl
@@ -184,6 +189,9 @@ def convert_records(
             raise ValueError(f"Row {row_number}: duplicate audit ID {source_id}")
         seen_ids.add(source_id)
         if source_ids is not None and source_id not in source_ids:
+            continue
+        audit_type = text(row["Type"])
+        if audit_types is not None and audit_type not in audit_types:
             continue
         notes = parse_json_object(row["Notes"], f"Row {row_number} Notes")
         photos = parse_json_object(row["Photos"], f"Row {row_number} Photos")
@@ -369,7 +377,7 @@ def main() -> int:
     source_photo_dir = data_dir / f"audit_photos_update{args.timestamp}"
     staging_dir = data_dir / f"audit_photos_update_webp_staging{args.timestamp}"
     try:
-        records = convert_records(args.workbook.resolve())
+        records = convert_records(args.workbook.resolve(), audit_types={"Self"})
         write_json_atomic(output_json, records)
         migrate_photos(
             output_json.resolve(),

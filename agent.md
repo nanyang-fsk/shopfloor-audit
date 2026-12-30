@@ -91,7 +91,7 @@ These tools are local operational utilities. Generated SQL, source workbooks, so
 ## Documentation map
 
 - `docs/data-contract.md`: report and Supabase data contract.
-- `docs/audit-data-import.md`: audit update/photo import workflow.
+- `docs/audit-data-update-runbook.md`: operational runbook for each new audit update batch.
 - `docs/cloudflare-pages.md`: deployment and static build behavior.
 - `docs/web-app-flow.md`: browser-to-Supabase runtime flow.
 - `docs/score-calculation.md`: scoring contract.

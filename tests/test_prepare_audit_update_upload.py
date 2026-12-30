@@ -9,6 +9,70 @@ from prepare_audit_update_upload import build_upload_folders
 
 
 class PrepareAuditUpdateUploadTests(unittest.TestCase):
+    def test_accepts_subset_mapping(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            stage = root / "stage"
+            source_folder = stage / "source-audit"
+            source_folder.mkdir(parents=True)
+            photo = source_folder / "topic-04-photo-01.webp"
+            photo.write_bytes(b"RIFF\x04\x00\x00\x00WEBPimage")
+            source_key = "audit-update:source-audit:photo:4:1"
+            digest = hashlib.sha256(photo.read_bytes()).hexdigest()
+            (stage / "manifest.json").write_text(
+                json.dumps(
+                    [
+                        {
+                            "source_id": "source-audit",
+                            "source_key": source_key,
+                            "staged_file": "source-audit/topic-04-photo-01.webp",
+                            "file_size_bytes": photo.stat().st_size,
+                            "sha256": digest,
+                        },
+                        {
+                            "source_id": "source-audit",
+                            "source_key": "audit-update:source-audit:photo:4:2",
+                            "staged_file": "source-audit/topic-04-photo-02.webp",
+                            "file_size_bytes": 1,
+                            "sha256": "other",
+                        },
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            mapping_path = root / "mapping.csv"
+            with mapping_path.open("w", encoding="utf-8", newline="") as mapping_file:
+                writer = csv.DictWriter(
+                    mapping_file,
+                    fieldnames=[
+                        "source_id",
+                        "audit_id",
+                        "attachment_id",
+                        "source_key",
+                        "object_path",
+                        "file_size_bytes",
+                    ],
+                )
+                writer.writeheader()
+                writer.writerow(
+                    {
+                        "source_id": "source-audit",
+                        "audit_id": "1255e47d-dab3-47a8-a02d-1a821a1fc0cf",
+                        "attachment_id": "0d8e20aa-5d7e-4281-bd50-adc1d8ea6151",
+                        "source_key": source_key,
+                        "object_path": (
+                            "1255e47d-dab3-47a8-a02d-1a821a1fc0cf/"
+                            "0d8e20aa-5d7e-4281-bd50-adc1d8ea6151.webp"
+                        ),
+                        "file_size_bytes": str(photo.stat().st_size),
+                    }
+                )
+
+            output = root / "upload"
+            count = build_upload_folders(stage, mapping_path, output)
+
+            self.assertEqual(count, 1)
+
     def test_builds_uuid_folders_with_one_level_of_images(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

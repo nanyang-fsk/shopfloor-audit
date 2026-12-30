@@ -220,9 +220,12 @@ def generate_sql(
             match = matching_bu[0]
             roster_bu = match["bu"].strip()
         elif matches:
-            raise ValueError(
-                f"{name}: existing Auditor roster entry does not match line BU {line_bu}"
-            )
+            if len(matches) > 1:
+                raise ValueError(
+                    f"{name}: ambiguous Auditor roster entries across BUs"
+                )
+            match = matches[0]
+            roster_bu = match["bu"].strip()
         else:
             roster_bu = roster_bu_for_line(line_bu)
             historical_auditors[(roster_bu, name)] = {
@@ -377,7 +380,55 @@ $$;""".strip()
             "(source_system, source_id)",
         )
     )
+    statements.append(
+        """
+UPDATE public.audits AS target
+SET
+    source_file = source_rows.source_file,
+    assessment_version_id = source_rows.assessment_version_id,
+    assessment_date = source_rows.assessment_date,
+    source_timestamp = COALESCE(target.source_timestamp, source_rows.source_timestamp),
+    audit_type = source_rows.audit_type,
+    line_id = source_rows.line_id,
+    line_snapshot = source_rows.line_snapshot,
+    auditor_snapshot = source_rows.auditor_snapshot,
+    leader_snapshot = source_rows.leader_snapshot,
+    manager_snapshot = source_rows.manager_snapshot,
+    style = source_rows.style,
+    external_source = source_rows.external_source,
+    kpi_values = source_rows.kpi_values
+FROM (VALUES
+"""
+        + ",\n".join(
+            "    (" + ", ".join(row) + ")"
+            for row in audit_rows
+        )
+        + """
+) AS source_rows (
+    source_system,
+    source_id,
+    source_file,
+    assessment_version_id,
+    assessment_date,
+    source_timestamp,
+    audit_type,
+    line_id,
+    line_snapshot,
+    auditor_snapshot,
+    leader_snapshot,
+    manager_snapshot,
+    style,
+    external_source,
+    kpi_values
+)
+WHERE target.source_system = source_rows.source_system
+  AND target.source_id = source_rows.source_id;"""
+    )
 
+    batch_source_ids = ", ".join(
+        sql_text(audit["id"])
+        for audit in records
+    )
     legacy_auditor_rows = [
         [
             sql_text(auditor["bu"]),
@@ -391,6 +442,37 @@ $$;""".strip()
             key=lambda row: (row["bu"], row["name"]),
         )
     ]
+
+    statements.append(
+        """
+DELETE FROM public.audit_scores
+WHERE audit_id IN (
+    SELECT id
+    FROM public.audits
+    WHERE source_system = 'audit-update'
+      AND source_id IN (
+"""
+        + "\n            "
+        + batch_source_ids.replace(", ", ",\n            ")
+        + """
+      )
+);"""
+    )
+    statements.append(
+        """
+DELETE FROM public.audit_topic_notes
+WHERE audit_id IN (
+    SELECT id
+    FROM public.audits
+    WHERE source_system = 'audit-update'
+      AND source_id IN (
+"""
+        + "\n            "
+        + batch_source_ids.replace(", ", ",\n            ")
+        + """
+      )
+);"""
+    )
     statements.extend(
         insert_values(
             "auditors",
@@ -398,6 +480,21 @@ $$;""".strip()
             legacy_auditor_rows,
             "(bu, name)",
         )
+    )
+    statements.append(
+        """
+DELETE FROM public.audit_auditors
+WHERE audit_id IN (
+    SELECT id
+    FROM public.audits
+    WHERE source_system = 'audit-update'
+      AND source_id IN (
+"""
+        + "\n            "
+        + batch_source_ids.replace(", ", ",\n            ")
+        + """
+      )
+);"""
     )
     statements.extend(
         insert_linked_values(
